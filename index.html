@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InstaFlow — Instagram Automation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        base: '#09090B',
+                        surface: { DEFAULT: '#18181B', up: '#27272A' },
+                        accent: { DEFAULT: '#FF6B35', light: '#FF8F60', dark: '#E55A25', glow: 'rgba(255,107,53,0.15)' },
+                        bdr: '#3F3F46',
+                        muted: '#A1A1AA',
+                    },
+                    fontFamily: {
+                        display: ['"Space Grotesk"', 'sans-serif'],
+                        body: ['"DM Sans"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'DM Sans', sans-serif; background: #09090B; color: #FAFAFA; }
+        h1, h2, h3, h4, h5 { font-family: 'Space Grotesk', sans-serif; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #3F3F46; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #52525B; }
+
+        /* Background blobs */
+        .bg-blob {
+            position: fixed; border-radius: 50%; filter: blur(120px); pointer-events: none; opacity: 0.4;
+        }
+        .blob-1 { width: 500px; height: 500px; background: rgba(255,107,53,0.08); top: -100px; right: -100px; animation: blobFloat1 20s ease-in-out infinite; }
+        .blob-2 { width: 400px; height: 400px; background: rgba(255,107,53,0.05); bottom: -50px; left: 200px; animation: blobFloat2 25s ease-in-out infinite; }
+        .blob-3 { width: 300px; height: 300px; background: rgba(20,184,166,0.05); top: 40%; left: 50%; animation: blobFloat3 18s ease-in-out infinite; }
+
+        @keyframes blobFloat1 { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(-40px,60px) scale(1.15)} }
+        @keyframes blobFloat2 { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(50px,-40px) scale(1.1)} }
+        @keyframes blobFloat3 { 0%,100%{transform:translate(0,0) scale(0.9)} 50%{transform:translate(-30px,30px) scale(1.05)} }
+
+        /* Toggle switch */
+        .toggle-track { width: 44px; height: 24px; border-radius: 12px; background: #3F3F46; position: relative; cursor: pointer; transition: background 0.25s; }
+        .toggle-track.active { background: #FF6B35; }
+        .toggle-thumb { width: 18px; height: 18px; border-radius: 50%; background: white; position: absolute; top: 3px; left: 3px; transition: transform 0.25s; }
+        .toggle-track.active .toggle-thumb { transform: translateX(20px); }
+
+        /* Sidebar */
+        #sidebar { transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); }
+        @media (max-width: 1023px) {
+            #sidebar { transform: translateX(-100%); position: fixed; z-index: 35; height: 100vh; }
+            #sidebar.open { transform: translateX(0); }
+            #sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 34; }
+            #sidebar-overlay.open { display: block; }
+        }
+
+        /* Nav item */
+        .nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 10px; color: #A1A1AA; cursor: pointer; transition: all 0.2s; font-size: 14px; font-weight: 500; }
+        .nav-item:hover { color: #FAFAFA; background: rgba(255,255,255,0.04); }
+        .nav-item.active { color: #FF6B35; background: rgba(255,107,53,0.1); }
+        .nav-item.active .nav-icon { color: #FF6B35; }
+
+        /* Card hover */
+        .card-hover { transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; }
+        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.3); border-color: #52525B; }
+
+        /* Stat card accent bar */
+        .stat-bar { width: 3px; border-radius: 2px; position: absolute; left: 0; top: 16px; bottom: 16px; }
+
+        /* Modal animation */
+        .modal-enter { animation: modalIn 0.3s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+        @keyframes modalIn { from { opacity:0; transform: scale(0.95) translateY(10px); } to { opacity:1; transform: scale(1) translateY(0); } }
+        .modal-backdrop-enter { animation: fadeIn 0.2s ease forwards; }
+        @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+
+        /* Toast */
+        .toast-enter { animation: toastIn 0.35s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+        .toast-exit { animation: toastOut 0.25s ease forwards; }
+        @keyframes toastIn { from { opacity:0; transform: translateX(40px); } to { opacity:1; transform: translateX(0); } }
+        @keyframes toastOut { from { opacity:1; transform: translateX(0); } to { opacity:0; transform: translateX(40px); } }
+
+        /* Step indicator */
+        .step-dot { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; transition: all 0.3s; }
+        .step-dot.done { background: #FF6B35; color: white; }
+        .step-dot.current { background: rgba(255,107,53,0.15); color: #FF6B35; border: 2px solid #FF6B35; }
+        .step-dot.upcoming { background: #27272A; color: #71717A; border: 2px solid #3F3F46; }
+        .step-line { height: 2px; flex: 1; background: #3F3F46; transition: background 0.3s; }
+        .step-line.done { background: #FF6B35; }
+
+        /* URL row animation */
+        .url-row-enter { animation: slideDown 0.25s ease forwards; }
+        @keyframes slideDown { from { opacity:0; max-height:0; } to { opacity:1; max-height:80px; } }
+
+        /* Trigger badge colors */
+        .badge-keyword { background: rgba(20,184,166,0.12); color: #2DD4BF; }
+        .badge-comment { background: rgba(245,158,11,0.12); color: #FBBF24; }
+        .badge-welcome { background: rgba(34,197,94,0.12); color: #4ADE80; }
+        .badge-broadcast { background: rgba(236,72,153,0.12); color: #F472B6; }
+        .badge-draft { background: rgba(161,161,170,0.12); color: #A1A1AA; }
+
+        /* Tag chips */
+        .tag-chip { padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+        .tag-lead { background: rgba(255,107,53,0.12); color: #FF8F60; }
+        .tag-buyer { background: rgba(34,197,94,0.12); color: #4ADE80; }
+        .tag-engaged { background: rgba(59,130,246,0.12); color: #60A5FA; }
+        .tag-cold { background: rgba(161,161,170,0.12); color: #A1A1AA; }
+        .tag-vip { background: rgba(245,158,11,0.12); color: #FBBF24; }
+
+        /* Notification dropdown */
+        .notif-dropdown { position: absolute; top: calc(100% + 8px); right: 0; width: 340px; background: #18181B; border: 1px solid #3F3F46; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); z-index: 50; }
+
+        /* Focus styles */
+        input:focus, textarea:focus, select:focus { outline: none; border-color: #FF6B35 !important; box-shadow: 0 0 0 3px rgba(255,107,53,0.15); }
+
+        /* Pulse dot */
+        .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; position: relative; }
+        .pulse-dot::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: rgba(34,197,94,0.3); animation: pulse 2s ease-in-out infinite; }
+        @keyframes pulse { 0%,100%{transform:scale(1);opacity:0.5} 50%{transform:scale(1.5);opacity:0} }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+        }
+    </style>
+</head>
+<body class="overflow-hidden">
+    <!-- Background blobs -->
+    <div class="bg-blob blob-1"></div>
+    <div class="bg-blob blob-2"></div>
+    <div class="bg-blob blob-3"></div>
+
+    <!-- Mobile sidebar overlay -->
+    <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <div class="flex h-screen relative z-10">
+        <!-- ========== SIDEBAR ========== -->
+        <aside id="sidebar" class="w-64 flex-shrink-0 bg-surface/80 backdrop-blur-xl border-r border-bdr flex flex-col h-screen">
+            <!-- Logo -->
+            <div class="p-6 pb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-accent flex items-center justify-center">
+                        <i data-lucide="zap" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <h1 class="text-lg font-display font-bold tracking-tight">InstaFlow</h1>
+                </div>
+            </div>
+
+            <!-- Navigation -->
+            <nav class="flex-1 px-3 py-2 space-y-1" id="sidebar-nav">
+                <div class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')">
+                    <i data-lucide="layout-dashboard" class="w-[18px] h-[18px] nav-icon"></i>
+                    <span>Dashboard</span>
+                </div>
+                <div class="nav-item" data-page="automations" onclick="navigate('automations')">
+                    <i data-lucide="workflow" class="w-[18px] h-[18px] nav-icon"></i>
+                    <span>Automations</span>
+                </div>
+                <div class="nav-item" data-page="analytics" onclick="navigate('analytics')">
+                    <i data-lucide="bar-chart-3" class="w-[18px] h-[18px] nav-icon"></i>
+                    <span>Analytics</span>
+                </div>
+                <div class="nav-item" data-page="contacts" onclick="navigate('contacts')">
+                    <i data-lucide="users" class="w-[18px] h-[18px] nav-icon"></i>
+                    <span>Contacts</span>
+                </div>
+                <div class="nav-item" data-page="settings" onclick="navigate('settings')">
+                    <i data-lucide="settings" class="w-[18px] h-[18px] nav-icon"></i>
+                    <span>Settings</span>
+                </div>
+            </nav>
+
+            <!-- Sidebar footer: user -->
+            <div class="p-4 border-t border-bdr">
+                <div class="flex items-center gap-3">
+                    <img src="https://picsum.photos/seed/alexuser/40/40.jpg" alt="User" class="w-9 h-9 rounded-full object-cover ring-2 ring-surface-up">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-semibold truncate">Alex Rivera</p>
+                        <p class="text-xs text-muted truncate">Pro Plan</p>
+                    </div>
+                    <div class="w-2 h-2 rounded-full bg-accent"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ========== MAIN ========== -->
+        <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <!-- Top bar -->
+            <header class="h-16 flex-shrink-0 border-b border-bdr bg-base/60 backdrop-blur-md flex items-center px-4 lg:px-8 gap-4">
+                <!-- Mobile hamburger -->
+                <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg hover:bg-surface-up transition-colors" aria-label="Toggle menu">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Page title -->
+                <h2 id="page-title" class="font-display font-semibold text-lg hidden sm:block">Dashboard</h2>
+
+                <!-- Search -->
+                <div class="flex-1 max-w-md ml-auto lg:ml-0">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted"></i>
+                        <input type="text" placeholder="Search automations, contacts..." class="w-full bg-surface border border-bdr rounded-lg pl-10 pr-4 py-2 text-sm text-white placeholder-muted focus:ring-0">
+                    </div>
+                </div>
+
+                <!-- Notifications -->
+                <div class="relative">
+                    <button onclick="toggleNotifications()" class="relative p-2 rounded-lg hover:bg-surface-up transition-colors" aria-label="Notifications">
+                        <i data-lucide="bell" class="w-5 h-5"></i>
+                        <span class="absolute top-1.5 right-1.5 w-2 h-2 bg-accent rounded-full"></span>
+                    </button>
+                    <div id="notif-dropdown" class="notif-dropdown hidden">
+                        <div class="p-4 border-b border-bdr">
+                            <p class="font-display font-semibold text-sm">Notifications</p>
+                        </div>
+                        <div class="max-h-64 overflow-y-auto" id="notif-list"></div>
+                    </div>
+                </div>
+
+                <!-- Profile -->
+                <div class="hidden sm:flex items-center gap-2 pl-3 border-l border-bdr">
+                    <img src="https://picsum.photos/seed/alexuser/32/32.jpg" alt="Profile" class="w-8 h-8 rounded-full object-cover">
+                </div>
+            </header>
+
+            <!-- Page content -->
+            <div id="page-content" class="flex-1 overflow-y-auto p-4 lg:p-8"></div>
+        </main>
+    </div>
+
+    <!-- ========== MODAL ========== -->
+    <div id="modal-overlay" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4">
+        <div id="modal-backdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm modal-backdrop-enter" onclick="closeModal()"></div>
+        <div id="modal-panel" class="relative bg-surface border border-bdr rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto modal-enter"></div>
+    </div>
+
+    <!-- ========== TOASTS ========== -->
+    <div id="toast-container" class="fixed top-20 right-4 lg:right-8 z-50 flex flex-col gap-3 pointer-events-none"></div>
+
+    <script>
+    // =============================================
+    // STATE & DATA
+    // =============================================
+    let currentPage = 'dashboard';
+    let chartInstances = {};
+    let createStep = 1;
+    let formData = { name: '', triggerType: 'keyword_dm', keyword: '', postUrl: '', message: '', urls: [{ label: '', url: '' }], active: true };
+    let autoFilter = 'all';
+    let contactSearch = '';
+    let contactTagFilter = 'all';
+
+    const triggerLabels = { keyword_dm: 'Keyword DM', comment_trigger: 'Comment Trigger', welcome: 'Welcome Message', broadcast: 'Broadcast' };
+    const triggerBadgeClass = { keyword_dm: 'badge-keyword', comment_trigger: 'badge-comment', welcome: 'badge-welcome', broadcast: 'badge-broadcast' };
+
+    let automations = [
+        { id: 1, name: 'Product Links', trigger: { type: 'keyword_dm', keyword: 'link' }, response: { message: 'Here are your links! Check them out below.', urls: [{ label: 'Shop Now', url: 'https://shop.example.com', clicks: 142 },{ label: 'Free Guide', url: 'https://guide.example.com', clicks: 89 },{ label: 'YouTube Channel', url: 'https://youtube.com/@creator', clicks: 67 }] }, active: true, messagesSent: 1247, lastTriggered: '2 min ago', created: 'Jan 15, 2025' },
+        { id: 2, name: 'Price Inquiry', trigger: { type: 'keyword_dm', keyword: 'price' }, response: { message: 'Thanks for asking! Here are our current prices:', urls: [{ label: 'Pricing Page', url: 'https://example.com/pricing', clicks: 203 },{ label: 'Compare Plans', url: 'https://example.com/compare', clicks: 156 }] }, active: true, messagesSent: 892, lastTriggered: '18 min ago', created: 'Jan 20, 2025' },
+        { id: 3, name: 'Reel Comment Auto-Reply', trigger: { type: 'comment_trigger', keyword: 'more', postUrl: 'https://instagram.com/reel/xyz123' }, response: { message: 'Glad you want more! Here are 5 resources you will love:', urls: [{ label: 'Full Course', url: 'https://course.example.com', clicks: 312 },{ label: 'Free Template', url: 'https://template.example.com', clicks: 278 },{ label: 'Community', url: 'https://community.example.com', clicks: 145 },{ label: 'Newsletter', url: 'https://newsletter.example.com', clicks: 98 },{ label: 'Merch Store', url: 'https://merch.example.com', clicks: 67 }] }, active: true, messagesSent: 2156, lastTriggered: '5 min ago', created: 'Feb 1, 2025' },
+        { id: 4, name: 'Welcome New Followers', trigger: { type: 'welcome' }, response: { message: 'Hey! Welcome to our page. Here is a quick start guide:', urls: [{ label: 'Getting Started', url: 'https://example.com/start', clicks: 534 }] }, active: true, messagesSent: 3421, lastTriggered: '1 min ago', created: 'Dec 5, 2024' },
+        { id: 5, name: 'Discount Code Reply', trigger: { type: 'keyword_dm', keyword: 'discount' }, response: { message: 'Here is your exclusive discount:', urls: [{ label: 'Claim 30% Off', url: 'https://example.com/discount30', clicks: 89 }] }, active: false, messagesSent: 456, lastTriggered: '3 days ago', created: 'Feb 10, 2025' },
+        { id: 6, name: 'Free Template Pack', trigger: { type: 'keyword_dm', keyword: 'template' }, response: { message: 'Grab your free templates here:', urls: [{ label: 'Canva Templates', url: 'https://canva.com/example', clicks: 0 },{ label: 'Notion Pack', url: 'https://notion.so/example', clicks: 0 },{ label: 'Sheet Templates', url: 'https://sheets.example.com', clicks: 0 },{ label: 'Bonus Pack', url: 'https://bonus.example.com', clicks: 0 }] }, active: false, messagesSent: 0, lastTriggered: 'Never', created: 'Feb 14, 2025' },
+    ];
+
+    let contacts = [
+        { id: 1, name: 'Sarah Johnson', username: '@sarah_creates', avatar: 'https://picsum.photos/seed/sarah22/40/40.jpg', tags: ['lead','engaged'], lastInteraction: '5 min ago', messages: 12, clicks: 8 },
+        { id: 2, name: 'Marcus Chen', username: '@marcusfit', avatar: 'https://picsum.photos/seed/marcus9/40/40.jpg', tags: ['buyer'], lastInteraction: '22 min ago', messages: 8, clicks: 5 },
+        { id: 3, name: 'Priya Sharma', username: '@priya.design', avatar: 'https://picsum.photos/seed/priya44/40/40.jpg', tags: ['lead','engaged'], lastInteraction: '1 hour ago', messages: 15, clicks: 12 },
+        { id: 4, name: 'Jake Williams', username: '@jakebuilds', avatar: 'https://picsum.photos/seed/jake77/40/40.jpg', tags: ['cold'], lastInteraction: '3 days ago', messages: 2, clicks: 0 },
+        { id: 5, name: 'Luna Martinez', username: '@lunaa.m', avatar: 'https://picsum.photos/seed/luna55/40/40.jpg', tags: ['vip','buyer'], lastInteraction: '30 min ago', messages: 28, clicks: 19 },
+        { id: 6, name: 'David Kim', username: '@davidk.photo', avatar: 'https://picsum.photos/seed/david33/40/40.jpg', tags: ['engaged'], lastInteraction: '2 hours ago', messages: 6, clicks: 4 },
+        { id: 7, name: 'Emma Thompson', username: '@emma.t_', avatar: 'https://picsum.photos/seed/emma88/40/40.jpg', tags: ['lead'], lastInteraction: '5 hours ago', messages: 3, clicks: 1 },
+        { id: 8, name: 'Omar Hassan', username: '@omar.hcodes', avatar: 'https://picsum.photos/seed/omar11/40/40.jpg', tags: ['buyer','vip'], lastInteraction: '45 min ago', messages: 22, clicks: 16 },
+        { id: 9, name: 'Sophie Lee', username: '@sophie.lee', avatar: 'https://picsum.photos/seed/sophie66/40/40.jpg', tags: ['cold'], lastInteraction: '1 week ago', messages: 1, clicks: 0 },
+        { id: 10, name: 'Ryan O\'Brien', username: '@ryanobrien.co', avatar: 'https://picsum.photos/seed/ryan99/40/40.jpg', tags: ['engaged','lead'], lastInteraction: '4 hours ago', messages: 9, clicks: 6 },
+    ];
+
+    const notifications = [
+        { text: 'Automation "Product Links" triggered 12 times in the last hour', time: '5 min ago', icon: 'zap', color: '#FF6B35' },
+        { text: 'New follower Sophie Lee received your welcome message', time: '22 min ago', icon: 'user-plus', color: '#4ADE80' },
+        { text: 'Link "Shop Now" reached 500 total clicks!', time: '1 hour ago', icon: 'mouse-pointer-click', color: '#FBBF24' },
+        { text: 'Rate limit warning: 85% of hourly quota used', time: '2 hours ago', icon: 'alert-triangle', color: '#F472B6' },
+    ];
+
+    const analyticsData = {
+        dailyMessages: [320, 410, 385, 520, 490, 610, 575],
+        dailyClicks: [145, 198, 170, 256, 230, 298, 275],
+        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        topLinks: [
+            { label: 'Shop Now', url: 'shop.example.com', clicks: 876, ctr: 18.2 },
+            { label: 'Free Guide', url: 'guide.example.com', clicks: 654, ctr: 15.7 },
+            { label: 'Full Course', url: 'course.example.com', clicks: 543, ctr: 22.1 },
+            { label: 'Getting Started', url: 'example.com/start', clicks: 534, ctr: 12.9 },
+            { label: 'Claim 30% Off', url: 'example.com/discount30', clicks: 412, ctr: 28.4 },
+        ],
+        totalMessages: 8165,
+        totalClicks: 3456,
+        avgCtr: 16.8,
+    };
+
+    // =============================================
+    // UTILITIES
+    // =============================================
+    function formatNum(n) {
+        if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+        if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+        return n.toString();
+    }
+
+    function getGreeting() {
+        const h = new Date().getHours();
+        if (h < 12) return 'Good morning';
+        if (h < 17) return 'Good afternoon';
+        return 'Good evening';
+    }
+
+    function validateUrl(str) {
+        try { new URL(str); return true; } catch { return false; }
+    }
+
+    function getTagClass(tag) {
+        return { lead: 'tag-lead', buyer: 'tag-buyer', engaged: 'tag-engaged', cold: 'tag-cold', vip: 'tag-vip' }[tag] || 'tag-cold';
+    }
+
+    // =============================================
+    // TOAST SYSTEM
+    // =============================================
+    function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const colors = { success: '#22C55E', error: '#EF4444', info: '#FF6B35', warning: '#FBBF24' };
+        const icons = { success: 'check-circle', error: 'x-circle', info: 'info', warning: 'alert-triangle' };
+        const toast = document.createElement('div');
+        toast.className = 'toast-enter pointer-events-auto';
+        toast.innerHTML = `
+            <div class="flex items-center gap-3 bg-surface border border-bdr rounded-xl px-4 py-3 shadow-2xl min-w-[280px] max-w-sm">
+                <i data-lucide="${icons[type]}" style="color:${colors[type]}" class="w-5 h-5 flex-shrink-0"></i>
+                <p class="text-sm flex-1">${message}</p>
+                <button onclick="this.closest('.toast-enter,.toast-exit').remove()" class="text-muted hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+        `;
+        container.appendChild(toast);
+        lucide.createIcons({ nodes: [toast] });
+        setTimeout(() => {
+            toast.classList.remove('toast-enter');
+            toast.classList.add('toast-exit');
+            setTimeout(() => toast.remove(), 300);
+        }, 3500);
+    }
+
+    // =============================================
+    // NAVIGATION
+    // =============================================
+    function navigate(page) {
+        currentPage = page;
+        // Update sidebar
+        document.querySelectorAll('.nav-item').forEach(el => {
+            el.classList.toggle('active', el.dataset.page === page);
+        });
+        // Update title
+        const titles = { dashboard: 'Dashboard', automations: 'Automations', analytics: 'Analytics', contacts: 'Contacts', settings: 'Settings' };
+        document.getElementById('page-title').textContent = titles[page];
+        // Destroy charts
+        Object.values(chartInstances).forEach(c => c.destroy());
+        chartInstances = {};
+        // Render page
+        const renderers = { dashboard: renderDashboard, automations: renderAutomations, analytics: renderAnalytics, contacts: renderContacts, settings: renderSettings };
+        renderers[page]();
+        // Close mobile sidebar
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('sidebar-overlay').classList.remove('open');
+        lucide.createIcons();
+    }
+
+    function toggleSidebar() {
+        document.getElementById('sidebar').classList.toggle('open');
+        document.getElementById('sidebar-overlay').classList.toggle('open');
+    }
+
+    function toggleNotifications() {
+        const dd = document.getElementById('notif-dropdown');
+        dd.classList.toggle('hidden');
+        if (!dd.classList.contains('hidden')) {
+            document.getElementById('notif-list').innerHTML = notifications.map(n => `
+                <div class="flex gap-3 p-4 hover:bg-surface-up/50 transition-colors cursor-pointer border-b border-bdr/50 last:border-0">
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:${n.color}15">
+                        <i data-lucide="${n.icon}" style="color:${n.color}" class="w-4 h-4"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm leading-snug">${n.text}</p>
+                        <p class="text-xs text-muted mt-1">${n.time}</p>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons({ nodes: [dd] });
+        }
+    }
+
+    // Close notification dropdown on outside click
+    document.addEventListener('click', e => {
+        const dd = document.getElementById('notif-dropdown');
+        if (!dd.classList.contains('hidden') && !e.target.closest('#notif-dropdown') && !e.target.closest('[aria-label="Notifications"]')) {
+            dd.classList.add('hidden');
+        }
+    });
+
+    // =============================================
+    // DASHBOARD
+    // =============================================
+    function renderDashboard() {
+        const totalMsg = automations.reduce((s, a) => s + a.messagesSent, 0);
+        const activeCount = automations.filter(a => a.active).length;
+        const totalClicks = automations.reduce((s, a) => s + a.response.urls.reduce((s2, u) => s2 + u.clicks, 0), 0);
+        const ctr = totalMsg > 0 ? ((totalClicks / totalMsg) * 100).toFixed(1) : 0;
+
+        document.getElementById('page-content').innerHTML = `
+            <div class="max-w-7xl mx-auto space-y-6">
+                <!-- Greeting -->
+                <div>
+                    <h2 class="text-2xl lg:text-3xl font-display font-bold">${getGreeting()}, Alex</h2>
+                    <p class="text-muted mt-1">Here's what's happening with your Instagram automations today.</p>
+                </div>
+
+                <!-- Stat cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    ${statCard('Messages Sent', formatNum(totalMsg), '+12.5%', true, '#FF6B35', 'send')}
+                    ${statCard('Active Automations', activeCount.toString(), `${automations.length} total`, true, '#2DD4BF', 'workflow')}
+                    ${statCard('Link Clicks', formatNum(totalClicks), '+8.3%', true, '#FBBF24', 'mouse-pointer-click')}
+                    ${statCard('Avg. CTR', ctr + '%', '+2.1%', true, '#4ADE80', 'trending-up')}
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Chart -->
+                    <div class="lg:col-span-2 bg-surface border border-bdr rounded-2xl p-6">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="font-display font-semibold">Messages This Week</h3>
+                            <span class="text-xs text-muted bg-surface-up px-3 py-1 rounded-full">Last 7 days</span>
+                        </div>
+                        <canvas id="dashboard-chart" height="200"></canvas>
+                    </div>
+
+                    <!-- Top Links -->
+                    <div class="bg-surface border border-bdr rounded-2xl p-6">
+                        <h3 class="font-display font-semibold mb-4">Top Performing Links</h3>
+                        <div class="space-y-3">
+                            ${analyticsData.topLinks.slice(0, 5).map((link, i) => `
+                                <div class="flex items-center gap-3 group">
+                                    <span class="w-6 h-6 rounded-md bg-surface-up flex items-center justify-center text-xs font-bold text-muted group-hover:bg-accent/10 group-hover:text-accent transition-colors">${i + 1}</span>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="text-sm font-medium truncate">${link.label}</p>
+                                        <p class="text-xs text-muted truncate">${link.url}</p>
+                                    </div>
+                                    <span class="text-sm font-semibold">${formatNum(link.clicks)}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Automations Quick List -->
+                <div class="bg-surface border border-bdr rounded-2xl p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-display font-semibold">Active Automations</h3>
+                        <button onclick="navigate('automations')" class="text-sm text-accent hover:text-accent-light transition-colors font-medium">View all</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-muted text-left border-b border-bdr">
+                                    <th class="pb-3 font-medium">Name</th>
+                                    <th class="pb-3 font-medium hidden sm:table-cell">Trigger</th>
+                                    <th class="pb-3 font-medium hidden md:table-cell">Links</th>
+                                    <th class="pb-3 font-medium text-right">Messages</th>
+                                    <th class="pb-3 font-medium text-right hidden sm:table-cell">Last Triggered</th>
+                                    <th class="pb-3 font-medium text-right">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${automations.filter(a => a.active).map(a => `
+                                    <tr class="border-b border-bdr/50 last:border-0 hover:bg-surface-up/30 transition-colors">
+                                        <td class="py-3 font-medium">${a.name}</td>
+                                        <td class="py-3 hidden sm:table-cell"><span class="tag-chip ${triggerBadgeClass[a.trigger.type]}">${triggerLabels[a.trigger.type]}</span></td>
+                                        <td class="py-3 hidden md:table-cell text-muted">${a.response.urls.length}/5</td>
+                                        <td class="py-3 text-right font-semibold">${formatNum(a.messagesSent)}</td>
+                                        <td class="py-3 text-right text-muted hidden sm:table-cell">${a.lastTriggered}</td>
+                                        <td class="py-3 text-right"><div class="pulse-dot ml-auto"></div></td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <button onclick="openCreateModal()" class="card-hover bg-surface border border-bdr rounded-2xl p-5 text-left group">
+                        <div class="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center mb-3 group-hover:bg-accent/20 transition-colors">
+                            <i data-lucide="plus" class="w-5 h-5 text-accent"></i>
+                        </div>
+                        <p class="font-display font-semibold text-sm">Create Automation</p>
+                        <p class="text-xs text-muted mt-1">Set up a new trigger and response</p>
+                    </button>
+                    <button onclick="navigate('analytics')" class="card-hover bg-surface border border-bdr rounded-2xl p-5 text-left group">
+                        <div class="w-10 h-10 rounded-xl bg-[rgba(251,191,36,0.1)] flex items-center justify-center mb-3 group-hover:bg-[rgba(251,191,36,0.2)] transition-colors">
+                            <i data-lucide="bar-chart-3" class="w-5 h-5 text-[#FBBF24]"></i>
+                        </div>
+                        <p class="font-display font-semibold text-sm">View Analytics</p>
+                        <p class="text-xs text-muted mt-1">Track clicks, CTR, and performance</p>
+                    </button>
+                    <button onclick="navigate('contacts')" class="card-hover bg-surface border border-bdr rounded-2xl p-5 text-left group">
+                        <div class="w-10 h-10 rounded-xl bg-[rgba(45,212,191,0.1)] flex items-center justify-center mb-3 group-hover:bg-[rgba(45,212,191,0.2)] transition-colors">
+                            <i data-lucide="users" class="w-5 h-5 text-[#2DD4BF]"></i>
+                        </div>
+                        <p class="font-display font-semibold text-sm">Manage Contacts</p>
+                        <p class="text-xs text-muted mt-1">Tag, filter, and segment users</p>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        // Init chart
+        setTimeout(() => initDashboardChart(), 50);
+    }
+
+    function statCard(label, value, trend, up, color, icon) {
+        return `
+            <div class="card-hover bg-surface border border-bdr rounded-2xl p-5 relative overflow-hidden">
+                <div class="stat-bar" style="background:${color}"></div>
+                <div class="flex items-start justify-between pl-3">
+                    <div>
+                        <p class="text-muted text-xs font-medium uppercase tracking-wider mb-1">${label}</p>
+                        <p class="text-2xl font-display font-bold">${value}</p>
+                        <p class="text-xs mt-2 ${up ? 'text-[#4ADE80]' : 'text-[#EF4444]'} font-medium">
+                            ${up ? '<i data-lucide="trending-up" class="w-3 h-3 inline -mt-0.5"></i>' : '<i data-lucide="trending-down" class="w-3 h-3 inline -mt-0.5"></i>'}
+                            ${trend}
+                        </p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:${color}15">
+                        <i data-lucide="${icon}" style="color:${color}" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function initDashboardChart() {
+        const canvas = document.getElementById('dashboard-chart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 200);
+        gradient.addColorStop(0, 'rgba(255,107,53,0.2)');
+        gradient.addColorStop(1, 'rgba(255,107,53,0)');
+        chartInstances.dashboard = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: analyticsData.labels,
+                datasets: [{
+                    label: 'Messages',
+                    data: analyticsData.dailyMessages,
+                    borderColor: '#FF6B35',
+                    backgroundColor: gradient,
+                    borderWidth: 2.5,
+                    fill: true,
+                    tension: 0.4,
+                    pointBackgroundColor: '#FF6B35',
+                    pointBorderColor: '#18181B',
+                    pointBorderWidth: 2,
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { color: 'rgba(63,63,70,0.3)' }, ticks: { color: '#A1A1AA', font: { size: 12 } } },
+                    y: { grid: { color: 'rgba(63,63,70,0.3)' }, ticks: { color: '#A1A1AA', font: { size: 12 } }, beginAtZero: true }
+                },
+                interaction: { intersect: false, mode: 'index' },
+            }
+        });
+    }
+
+    // =============================================
+    // AUTOMATIONS
+    // =============================================
+    function renderAutomations() {
+        const filtered = autoFilter === 'all' ? automations :
+            autoFilter === 'active' ? automations.filter(a => a.active) :
+            autoFilter === 'paused' ? automations.filter(a => !a.active && a.messagesSent > 0) :
+            automations.filter(a => !a.active && a.messagesSent === 0);
+
+        document.getElementById('page-content').innerHTML = `
+            <div class="max-w-7xl mx-auto space-y-6">
+                <!-- Header -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-2xl font-display font-bold">Automations</h2>
+                        <p class="text-muted text-sm mt-1">${automations.length} automations, ${automations.filter(a=>a.active).length} active</p>
+                    </div>
+                    <button onclick="openCreateModal()" class="inline-flex items-center gap-2 bg-accent hover:bg-accent-dark text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-colors">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        Create Automation
+                    </button>
+                </div>
+
+                <!-- Filters -->
+                <div class="flex gap-2 flex-wrap">
+                    ${['all','active','paused','draft'].map(f => `
+                        <button onclick="setAutoFilter('${f}')" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${autoFilter === f ? 'bg-accent text-white' : 'bg-surface border border-bdr text-muted hover:text-white hover:border-surface-up'}">
+                            ${f.charAt(0).toUpperCase() + f.slice(1)}
+                            <span class="ml-1 opacity-60">${f === 'all' ? automations.length : f === 'active' ? automations.filter(a=>a.active).length : f === 'paused' ? automations.filter(a=>!a.active&&a.messagesSent>0).length : automations.filter(a=>!a.active&&a.messagesSent===0).length}</span>
+                        </button>
+                    `).join('')}
+                </div>
+
+                <!-- Automation Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    ${filtered.length === 0 ? `
+                        <div class="md:col-span-2 xl:col-span-3 bg-surface border border-bdr rounded-2xl p-12 text-center">
+                            <i data-lucide="inbox" class="w-12 h-12 text-muted mx-auto mb-4"></i>
+                            <p class="text-muted font-medium">No automations found</p>
+                            <p class="text-sm text-muted/60 mt-1">Create one to get started</p>
+                        </div>
+                    ` : filtered.map(a => autoCard(a)).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    function autoCard(a) {
+        const isDraft = !a.active && a.messagesSent === 0;
+        const totalClicks = a.response.urls.reduce((s, u) => s + u.clicks, 0);
+        return `
+            <div class="card-hover bg-surface border border-bdr rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-1 h-full rounded-l-2xl" style="background:${a.active ? '#FF6B35' : isDraft ? '#71717A' : '#FBBF24'}"></div>
+                <div class="flex items-start justify-between mb-3 pl-2">
+                    <div class="flex-1 min-w-0">
+                        <h4 class="font-display font-semibold truncate">${a.name}</h4>
+                        <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+                            <span class="tag-chip ${isDraft ? 'badge-draft' : triggerBadgeClass[a.trigger.type]}">${isDraft ? 'Draft' : triggerLabels[a.trigger.type]}</span>
+                            ${a.trigger.keyword ? `<span class="text-xs text-muted">"${a.trigger.keyword}"</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="toggle-track ${a.active ? 'active' : ''} flex-shrink-0 ml-3" onclick="toggleAutomation(${a.id})" aria-label="Toggle automation">
+                        <div class="toggle-thumb"></div>
+                    </div>
+                </div>
+
+                <!-- Message preview -->
+                <div class="bg-base/60 rounded-xl p-3 mb-4 pl-4">
+                    <p class="text-xs text-muted line-clamp-2">${a.response.message}</p>
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        ${a.response.urls.map(u => `<span class="text-[10px] bg-surface-up px-2 py-0.5 rounded-md text-muted">${u.label}</span>`).join('')}
+                    </div>
+                </div>
+
+                <!-- Stats -->
+                <div class="flex items-center justify-between text-xs pl-2">
+                    <div class="flex gap-4">
+                        <div>
+                            <span class="text-muted">Sent</span>
+                            <p class="font-semibold text-sm">${formatNum(a.messagesSent)}</p>
+                        </div>
+                        <div>
+                            <span class="text-muted">Clicks</span>
+                            <p class="font-semibold text-sm">${formatNum(totalClicks)}</p>
+                        </div>
+                        <div>
+                            <span class="text-muted">Links</span>
+                            <p class="font-semibold text-sm">${a.response.urls.length}/5</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="editAutomation(${a.id})" class="p-1.5 rounded-lg hover:bg-surface-up transition-colors text-muted hover:text-white" aria-label="Edit">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="duplicateAutomation(${a.id})" class="p-1.5 rounded-lg hover:bg-surface-up transition-colors text-muted hover:text-white" aria-label="Duplicate">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="deleteAutomation(${a.id})" class="p-1.5 rounded-lg hover:bg-[rgba(239,68,68,0.1)] transition-colors text-muted hover:text-[#EF4444]" aria-label="Delete">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function setAutoFilter(f) { autoFilter = f; renderAutomations(); }
+
+    function toggleAutomation(id) {
+        const a = automations.find(x => x.id === id);
+        if (a) { a.active = !a.active; renderAutomations(); showToast(`"${a.name}" ${a.active ? 'activated' : 'paused'}`, 'success'); }
+    }
+
+    function deleteAutomation(id) {
+        const a = automations.find(x => x.id === id);
+        if (a) { automations = automations.filter(x => x.id !== id); renderAutomations(); showToast(`"${a.name}" deleted`, 'info'); }
+    }
+
+    function duplicateAutomation(id) {
+        const a = automations.find(x => x.id === id);
+        if (a) {
+            const dup = JSON.parse(JSON.stringify(a));
+            dup.id = Date.now();
+            dup.name = a.name + ' (Copy)';
+            dup.active = false;
+            dup.messagesSent = 0;
+            dup.response.urls.forEach(u => u.clicks = 0);
+            automations.unshift(dup);
+            renderAutomations();
+            showToast(`Duplicated "${a.name}"`, 'success');
+        }
+    }
+
+    function editAutomation(id) {
+        const a = automations.find(x => x.id === id);
+        if (!a) return;
+        formData = {
+            name: a.name,
+            triggerType: a.trigger.type,
+            keyword: a.trigger.keyword || '',
+            postUrl: a.trigger.postUrl || '',
+            message: a.response.message,
+            urls: a.response.urls.map(u => ({ label: u.label, url: u.url })),
+            active: a.active,
+            editId: a.id
+        };
+        createStep = 1;
+        openCreateModal();
+    }
+
+    // =============================================
+    // CREATE AUTOMATION MODAL
+    // =============================================
+    function openCreateModal() {
+        if (!formData.editId) {
+            formData = { name: '', triggerType: 'keyword_dm', keyword: '', postUrl: '', message: '', urls: [{ label: '', url: '' }], active: true };
+            createStep = 1;
+        }
+        renderModalContent();
+        document.getElementById('modal-overlay').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal() {
+        document.getElementById('modal-overlay').classList.add('hidden');
+        document.body.style.overflow = '';
+        formData.editId = undefined;
+    }
+
+    function renderModalContent() {
+        const panel = document.getElementById('modal-panel');
+        panel.innerHTML = `
+            <div class="p-6 border-b border-bdr">
+                <div class="flex items-center justify-between mb-5">
+                    <h3 class="font-display font-bold text-lg">${formData.editId ? 'Edit' : 'Create'} Automation</h3>
+                    <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-surface-up transition-colors text-muted hover:text-white" aria-label="Close">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <!-- Step indicators -->
+                <div class="flex items-center gap-2 px-2">
+                    ${[1,2,3,4].map(s => `
+                        <div class="step-dot ${s < createStep ? 'done' : s === createStep ? 'current' : 'upcoming'}">
+                            ${s < createStep ? '<i data-lucide="check" class="w-4 h-4"></i>' : s}
+                        </div>
+                        ${s < 4 ? `<div class="step-line ${s < createStep ? 'done' : ''}"></div>` : ''}
+                    `).join('')}
+                </div>
+            </div>
+
+            <div class="p-6 min-h-[280px]">
+                ${createStep === 1 ? renderStep1() : ''}
+                ${createStep === 2 ? renderStep2() : ''}
+                ${createStep === 3 ? renderStep3() : ''}
+                ${createStep === 4 ? renderStep4() : ''}
+            </div>
+
+            <div class="p-6 border-t border-bdr flex items-center justify-between">
+                <button onclick="prevStep()" class="px-4 py-2 text-sm font-medium text-muted hover:text-white rounded-lg hover:bg-surface-up transition-colors ${createStep === 1 ? 'invisible' : ''}">
+                    Back
+                </button>
+                <div class="flex gap-3">
+                    <button onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-muted hover:text-white rounded-lg hover:bg-surface-up transition-colors">
+                        Cancel
+                    </button>
+                    <button onclick="nextStep()" id="next-step-btn" class="px-6 py-2 text-sm font-semibold bg-accent hover:bg-accent-dark text-white rounded-xl transition-colors">
+                        ${createStep === 4 ? (formData.editId ? 'Save Changes' : 'Create & Activate') : 'Continue'}
+                    </button>
+                </div>
+            </div>
+        `;
+        lucide.createIcons({ nodes: [panel] });
+    }
+
+    function renderStep1() {
+        return `
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">Automation Name</label>
+                    <input type="text" id="auto-name" value="${formData.name}" placeholder="e.g., Product Links Reply" class="w-full bg-base border border-bdr rounded-xl px-4 py-2.5 text-sm text-white placeholder-muted" oninput="formData.name=this.value">
+                </div>
+                <div class="bg-base/60 rounded-xl p-4 border border-bdr/50">
+                    <p class="text-xs text-muted font-medium uppercase tracking-wider mb-2">Tip</p>
+                    <p class="text-sm text-muted">Give your automation a clear name so you can easily identify it later. Examples: "Price Reply", "Reel Comment Auto-DM", "Welcome Flow".</p>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderStep2() {
+        return `
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">Trigger Type</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        ${['keyword_dm', 'comment_trigger', 'welcome'].map(t => `
+                            <button onclick="formData.triggerType='${t}';renderModalContent()" class="p-3 rounded-xl border text-left transition-all ${formData.triggerType === t ? 'border-accent bg-accent/10' : 'border-bdr bg-base hover:border-surface-up'}">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="tag-chip ${triggerBadgeClass[t]} text-[10px]">${triggerLabels[t]}</span>
+                                </div>
+                                <p class="text-xs text-muted mt-1">${t === 'keyword_dm' ? 'User sends keyword in DM' : t === 'comment_trigger' ? 'User comments on post/reel' : 'First DM from a user'}</p>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+                ${formData.triggerType === 'keyword_dm' ? `
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Keyword</label>
+                        <input type="text" id="auto-keyword" value="${formData.keyword}" placeholder="e.g., link, price, info" class="w-full bg-base border border-bdr rounded-xl px-4 py-2.5 text-sm text-white placeholder-muted" oninput="formData.keyword=this.value">
+                        <p class="text-xs text-muted mt-1.5">When a user sends this exact word in a DM, your response will be triggered.</p>
+                    </div>
+                ` : formData.triggerType === 'comment_trigger' ? `
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Trigger Keyword</label>
+                        <input type="text" id="auto-keyword" value="${formData.keyword}" placeholder="e.g., more, link, info" class="w-full bg-base border border-bdr rounded-xl px-4 py-2.5 text-sm text-white placeholder-muted" oninput="formData.keyword=this.value">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Post / Reel URL <span class="text-muted font-normal">(optional — leave empty for all posts)</span></label>
+                        <input type="url" id="auto-posturl" value="${formData.postUrl}" placeholder="https://instagram.com/reel/..." class="w-full bg-base border border-bdr rounded-xl px-4 py-2.5 text-sm text-white placeholder-muted" oninput="formData.postUrl=this.value">
+                    </div>
+                ` : `
+                    <div class="bg-base/60 rounded-xl p-4 border border-bdr/50">
+                        <p class="text-sm text-muted">Your welcome message will be sent automatically when someone DMs you for the first time. No keyword needed.</p>
+                    </div>
+                `}
+            </div>
+        `;
+    }
+
+    function renderStep3() {
+        return `
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">Message Text</label>
+                    <textarea id="auto-message" rows="3" placeholder="e.g., Here are your links! Check them out below." class="w-full bg-base border border-bdr rounded-xl px-4 py-2.5 text-sm text-white placeholder-muted resize-none" oninput="formData.message=this.value">${formData.message}</textarea>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="block text-sm font-medium">Links <span class="text-muted font-normal">(up to 5)</span></label>
+                        <span class="text-xs text-muted">${formData.urls.length}/5</span>
+                    </div>
+                    <div id="url-rows" class="space-y-3">
+                        ${formData.urls.map((u, i) => urlRow(i)).join('')}
+                    </div>
+                    ${formData.urls.length < 5 ? `
+                        <button onclick="addUrl()" class="mt-3 inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-light font-medium transition-colors">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Add Link
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    function urlRow(i) {
+        const u = formData.urls[i] || { label: '', url: '' };
+        const urlError = u.url && !validateUrl(u.url);
+        return `
+            <div class="url-row-enter flex gap-3 items-start">
+                <div class="w-6 h-6 rounded-md bg-surface-up flex items-center justify-center text-xs font-bold text-muted flex-shrink-0 mt-2.5">${i + 1}</div>
+                <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="text" value="${u.label}" placeholder="Label (e.g., Shop Now)" class="bg-base border border-bdr rounded-xl px-3 py-2 text-sm text-white placeholder-muted" oninput="formData.urls[${i}].label=this.value">
+                    <div class="relative">
+                        <input type="url" value="${u.url}" placeholder="https://..." class="${urlError ? 'border-[#EF4444]' : 'border-bdr'} bg-base rounded-xl px-3 py-2 text-sm text-white placeholder-muted w-full" oninput="formData.urls[${i}].url=this.value;renderModalContent()">
+                        ${urlError ? '<p class="text-[10px] text-[#EF4444] mt-1">Invalid URL format</p>' : ''}
+                    </div>
+                </div>
+                ${formData.urls.length > 1 ? `
+                    <button onclick="removeUrl(${i})" class="p-2 rounded-lg hover:bg-[rgba(239,68,68,0.1)] transition-colors text-muted hover:text-[#EF4444] flex-shrink-0 mt-1" aria-label="Remove link">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                ` : '<div class="w-8 flex-shrink-0"></div>'}
+            </div>
+        `;
+    }
+
+    function addUrl() {
+        if (formData.urls.length < 5) { formData.urls.push({ label: '', url: '' }); renderModalContent(); }
+    }
+
+    function removeUrl(i) {
+        if (formData.urls.length > 1) { formData.urls.splice(i, 1); renderModalContent(); }
+    }
+
+    function renderStep4() {
+        const validUrls = formData.urls.filter(u => u.url && validateUrl(u.url));
+        return `
+            <div class="space-y-4">
+                <h4 class="font-display font-semibold">Review Your Automation</h4>
+                <div class="bg-base/60 rounded-xl p-4 border border-bdr/50 space-y-3">
+                    <div class="flex justify-between text-sm">
+                        <span class="text-muted">Name</span>
+                        <span class="font-medium">${formData.name || 'Untitled'}</span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span class="text-muted">Trigger</span>
+                        <span class="tag-chip ${triggerBadgeClass[formData.triggerType]}">${triggerLabels[formData.triggerType]}</span>
+                    </div>
+                    ${formData.keyword ? `
+                    <div class="flex justify-between text-sm">
+                        <span class="text-muted">Keyword</span>
+                        <span class="font-medium">"${formData.keyword}"</span>
+                    </div>` : ''}
+                    <div class="flex justify-between text-sm">
+                        <span class="text-muted">Links</span>
+                        <span class="font-medium">${validUrls.length} valid URL${validUrls.length !== 1 ? 's' : ''}</span>
+                    </div>
+                </div>
+
+                <!-- Preview -->
+                <div>
+                    <p class="text-xs text-muted font-medium uppercase tracking-wider mb-2">Message Preview</p>
+                    <div class="bg-[#1a2740] rounded-2xl p-4 max-w-sm mx-auto">
+                        <div class="flex items-center gap-2 mb-3 pb-3 border-b border-white/10">
+                            <div class="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center">
+                                <i data-lucide="zap" class="w-4 h-4 text-accent"></i>
+                            </div>
+                            <span class="text-sm font-semibold text-white/90">InstaFlow Bot</span>
+                        </div>
+                        <div class="bg-[#20304a] rounded-2xl rounded-tl-sm p-3">
+                            <p class="text-sm text-white/90">${formData.message || '<span class="italic text-white/40">No message</span>'}</p>
+                            ${validUrls.length > 0 ? `
+                                <div class="mt-2 space-y-1.5">
+                                    ${validUrls.map((u, i) => `
+                                        <div class="flex items-center gap-2 text-sm">
+                                            <span class="text-white/50">${i + 1}.</span>
+                                            <span class="text-[#4DA3FF] font-medium">${u.label || 'Link'}</span>
+                                            <span class="text-white/30 text-xs truncate">${u.url}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            ` : '<p class="text-xs text-white/30 italic mt-1">No valid links added</p>'}
+                        </div>
+                        <p class="text-[10px] text-white/20 text-right mt-1">Just now</p>
+                    </div>
+                </div>
+
+                ${formData.urls.some(u => u.url && !validateUrl(u.url)) ? `
+                    <div class="bg-[rgba(239,68,68,0.08)] border border-[rgba(239,68,68,0.2)] rounded-xl p-3 text-sm text-[#FCA5A5]">
+                        <i data-lucide="alert-circle" class="w-4 h-4 inline -mt-0.5"></i>
+                        Some URLs have invalid formats. They will be excluded.
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }
+
+    function nextStep() {
+        if (createStep === 1 && !formData.name.trim()) { showToast('Please enter an automation name', 'warning'); return; }
+        if (createStep === 2 && (formData.triggerType !== 'welcome' && !formData.keyword.trim())) { showToast('Please enter a trigger keyword', 'warning'); return; }
+        if (createStep === 4) { saveAutomation(); return; }
+        createStep++;
+        renderModalContent();
+    }
+
+    function prevStep() {
+        if (createStep > 1) { createStep--; renderModalContent(); }
+    }
+
+    function saveAutomation() {
+        const validUrls = formData.urls.filter(u => u.url && validateUrl(u.url));
+        const entry = {
+            id: formData.editId || Date.now(),
+            name: formData.name.trim(),
+            trigger: { type: formData.triggerType, keyword: formData.keyword, postUrl: formData.postUrl },
+            response: { message: formData.message, urls: validUrls.map(u => ({ label: u.label, url: u.url, clicks: 0 })) },
+            active: formData.active,
+            messagesSent: 0,
+            lastTriggered: 'Never',
+            created: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        };
+
+        if (formData.editId) {
+            const idx = automations.findIndex(a => a.id === formData.editId);
+            if (idx !== -1) {
+                entry.messagesSent = automations[idx].messagesSent;
+                entry.lastTriggered = automations[idx].lastTriggered;
+                entry.created = automations[idx].created;
+                entry.response.urls.forEach((u, i) => {
+                    const old = automations[idx].response.urls[i];
+                    if (old) u.clicks = old.clicks;
+                });
+                automations[idx] = entry;
+            }
+            showToast(`"${entry.name}" updated successfully`, 'success');
+        } else {
+            automations.unshift(entry);
+            showToast(`"${entry.name}" created and activated`, 'success');
+        }
+        closeModal();
+        if (currentPage === 'automations') renderAutomations();
+        else if (currentPage === 'dashboard') renderDashboard();
+    }
+
+    // =============================================
+    // ANALYTICS
+    // =============================================
+    function renderAnalytics() {
+        document.getElementById('page-content').innerHTML = `
+            <div class="max-w-7xl mx-auto space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-2xl font-display font-bold">Analytics</h2>
+                        <p class="text-muted text-sm mt-1">Track performance across all your automations</p>
+                    </div>
+                    <div class="flex gap-2">
+                        ${['7d','30d','90d'].map((p,i) => `
+                            <button onclick="this.classList.add('bg-accent','text-white');this.classList.remove('bg-surface','border-bdr','text-muted');this.parentElement.querySelectorAll('button').forEach(b=>{if(b!==this){b.classList.remove('bg-accent','text-white');b.classList.add('bg-surface','border-bdr','text-muted')}})" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${i===0?'bg-accent text-white':'bg-surface border border-bdr text-muted hover:text-white'}">${p}</button>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- Metric cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-surface border border-bdr rounded-2xl p-5">
+                        <p class="text-muted text-xs font-medium uppercase tracking-wider mb-1">Total Messages Sent</p>
+                        <p class="text-3xl font-display font-bold">${formatNum(analyticsData.totalMessages)}</p>
+                        <p class="text-xs text-[#4ADE80] mt-2 font-medium"><i data-lucide="trending-up" class="w-3 h-3 inline -mt-0.5"></i> +12.5% vs last period</p>
+                    </div>
+                    <div class="bg-surface border border-bdr rounded-2xl p-5">
+                        <p class="text-muted text-xs font-medium uppercase tracking-wider mb-1">Total Link Clicks</p>
+                        <p class="text-3xl font-display font-bold">${formatNum(analyticsData.totalClicks)}</p>
+                        <p class="text-xs text-[#4ADE80] mt-2 font-medium"><i data-lucide="trending-up" class="w-3 h-3 inline -mt-0.5"></i> +8.3% vs last period</p>
+                    </div>
+                    <div class="bg-surface border border-bdr rounded-2xl p-5">
+                        <p class="text-muted text-xs font-medium uppercase tracking-wider mb-1">Average CTR</p>
+                        <p class="text-3xl font-display font-bold">${analyticsData.avgCtr}%</p>
+                        <p class="text-xs text-[#4ADE80] mt-2 font-medium"><i data-lucide="trending-up" class="w-3 h-3 inline -mt-0.5"></i> +2.1% vs last period</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Messages + Clicks chart -->
+                    <div class="lg:col-span-2 bg-surface border border-bdr rounded-2xl p-6">
+                        <h3 class="font-display font-semibold mb-4">Messages vs Clicks</h3>
+                        <canvas id="analytics-line-chart" height="220"></canvas>
+                    </div>
+
+                    <!-- Click distribution -->
+                    <div class="bg-surface border border-bdr rounded-2xl p-6">
+                        <h3 class="font-display font-semibold mb-4">Click Distribution</h3>
+                        <canvas id="analytics-doughnut" height="220"></canvas>
+                    </div>
+                </div>
+
+                <!-- Top links table -->
+                <div class="bg-surface border border-bdr rounded-2xl p-6">
+                    <h3 class="font-display font-semibold mb-4">Top Links by Clicks</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-muted text-left border-b border-bdr">
+                                    <th class="pb-3 font-medium">#</th>
+                                    <th class="pb-3 font-medium">Label</th>
+                                    <th class="pb-3 font-medium hidden sm:table-cell">URL</th>
+                                    <th class="pb-3 font-medium text-right">Clicks</th>
+                                    <th class="pb-3 font-medium text-right">CTR</th>
+                                    <th class="pb-3 font-medium text-right w-32">Performance</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${analyticsData.topLinks.map((l, i) => `
+                                    <tr class="border-b border-bdr/50 last:border-0 hover:bg-surface-up/30 transition-colors">
+                                        <td class="py-3 text-muted font-medium">${i + 1}</td>
+                                        <td class="py-3 font-medium">${l.label}</td>
+                                        <td class="py-3 text-muted hidden sm:table-cell">${l.url}</td>
+                                        <td class="py-3 text-right font-semibold">${formatNum(l.clicks)}</td>
+                                        <td class="py-3 text-right font-medium">${l.ctr}%</td>
+                                        <td class="py-3 text-right">
+                                            <div class="w-24 h-2 bg-surface-up rounded-full ml-auto overflow-hidden">
+                                                <div class="h-full bg-accent rounded-full transition-all" style="width:${Math.min(l.ctr / 30 * 100, 100)}%"></div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+        setTimeout(() => { initAnalyticsLineChart(); initAnalyticsDoughnut(); }, 50);
+    }
+
+    function initAnalyticsLineChart() {
+        const canvas = document.getElementById('analytics-line-chart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const grad1 = ctx.createLinearGradient(0, 0, 0, 220);
+        grad1.addColorStop(0, 'rgba(255,107,53,0.15)');
+        grad1.addColorStop(1, 'rgba(255,107,53,0)');
+        const grad2 = ctx.createLinearGradient(0, 0, 0, 220);
+        grad2.addColorStop(0, 'rgba(45,212,191,0.15)');
+        grad2.addColorStop(1, 'rgba(45,212,191,0)');
+        chartInstances.analyticsLine = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: analyticsData.labels,
+                datasets: [
+                    { label: 'Messages', data: analyticsData.dailyMessages, borderColor: '#FF6B35', backgroundColor: grad1, borderWidth: 2.5, fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#FF6B35', pointBorderColor: '#18181B', pointBorderWidth: 2 },
+                    { label: 'Clicks', data: analyticsData.dailyClicks, borderColor: '#2DD4BF', backgroundColor: grad2, borderWidth: 2.5, fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#2DD4BF', pointBorderColor: '#18181B', pointBorderWidth: 2 },
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 12, borderRadius: 3, useBorderRadius: true, padding: 16, color: '#A1A1AA', font: { size: 12 } } } },
+                scales: {
+                    x: { grid: { color: 'rgba(63,63,70,0.3)' }, ticks: { color: '#A1A1AA', font: { size: 12 } } },
+                    y: { grid: { color: 'rgba(63,63,70,0.3)' }, ticks: { color: '#A1A1AA', font: { size: 12 } }, beginAtZero: true }
+                },
+                interaction: { intersect: false, mode: 'index' },
+            }
+        });
+    }
+
+    function initAnalyticsDoughnut() {
+        const canvas = document.getElementById('analytics-doughnut');
+        if (!canvas) return;
+        chartInstances.analyticsDoughnut = new Chart(canvas, {
+            type: 'doughnut',
+            data: {
+                labels: analyticsData.topLinks.map(l => l.label),
+                datasets: [{
+                    data: analyticsData.topLinks.map(l => l.clicks),
+                    backgroundColor: ['#FF6B35', '#2DD4BF', '#FBBF24', '#4ADE80', '#F472B6'],
+                    borderColor: '#18181B',
+                    borderWidth: 3,
+                    hoverOffset: 8,
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, cutout: '65%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 10, borderRadius: 2, useBorderRadius: true, padding: 12, color: '#A1A1AA', font: { size: 11 } } }
+                }
+            }
+        });
+    }
+
+    // =============================================
+    // CONTACTS
+    // =============================================
+    function renderContacts() {
+        const allTags = [...new Set(contacts.flatMap(c => c.tags))];
+        const filtered = contacts.filter(c => {
+            const matchSearch = !contactSearch || c.name.toLowerCase().includes(contactSearch.toLowerCase()) || c.username.toLowerCase().includes(contactSearch.toLowerCase());
+            const matchTag = contactTagFilter === 'all' || c.tags.includes(contactTagFilter);
+            return matchSearch && matchTag;
+        });
+
+        document.getElementById('page-content').innerHTML = `
+            <div class="max-w-7xl mx-auto space-y-6">
+                <div>
+                    <h2 class="text-2xl font-display font-bold">Contacts</h2>
+                    <p class="text-muted text-sm mt-1">${contacts.length} contacts who interacted with your automations</p>
+                </div>
+
+                <!-- Search & Filters -->
+                <div class="flex flex-col sm:flex-row gap-4">
+                    <div class="relative flex-1 max-w-md">
+                        <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted"></i>
+                        <input type="text" placeholder="Search by name or username..." value="${contactSearch}" oninput="contactSearch=this.value;renderContacts()" class="w-full bg-surface border border-bdr rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-muted">
+                    </div>
+                    <div class="flex gap-2 flex-wrap">
+                        <button onclick="contactTagFilter='all';renderContacts()" class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${contactTagFilter === 'all' ? 'bg-accent text-white' : 'bg-surface border border-bdr text-muted hover:text-white'}">All</button>
+                        ${allTags.map(t => `
+                            <button onclick="contactTagFilter='${t}';renderContacts()" class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${contactTagFilter === t ? 'bg-accent text-white' : 'bg-surface border border-bdr text-muted hover:text-white'}">${t.charAt(0).toUpperCase() + t.slice(1)}</button>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- Contact table -->
+                <div class="bg-surface border border-bdr rounded-2xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-muted text-left border-b border-bdr bg-surface-up/30">
+                                    <th class="p-4 font-medium">Contact</th>
+                                    <th class="p-4 font-medium hidden md:table-cell">Tags</th>
+                                    <th class="p-4 font-medium text-right hidden sm:table-cell">Messages</th>
+                                    <th class="p-4 font-medium text-right hidden sm:table-cell">Clicks</th>
+                                    <th class="p-4 font-medium text-right">Last Active</th>
+                                    <th class="p-4 font-medium text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${filtered.length === 0 ? `
+                                    <tr><td colspan="6" class="p-12 text-center text-muted">No contacts match your search</td></tr>
+                                ` : filtered.map(c => `
+                                    <tr class="border-b border-bdr/50 last:border-0 hover:bg-surface-up/30 transition-colors">
+                                        <td class="p-4">
+                                            <div class="flex items-center gap-3">
+                                                <img src="${c.avatar}" alt="${c.name}" class="w-9 h-9 rounded-full object-cover">
+                                                <div>
+                                                    <p class="font-medium">${c.name}</p>
+                                                    <p class="text-xs text-muted">${c.username}</p>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="p-4 hidden md:table-cell">
+                                            <div class="flex gap-1.5 flex-wrap">
+                                                ${c.tags.map(t => `<span class="tag-chip ${getTagClass(t)}">${t}</span>`).join('')}
+                                            </div>
+                                        </td>
+                                        <td class="p-4 text-right hidden sm:table-cell font-medium">${c.messages}</td>
+                                        <td class="p-4 text-right hidden sm:table-cell font-medium">${c.clicks}</td>
+                                        <td class="p-4 text-right text-muted">${c.lastInteraction}</td>
+                                        <td class="p-4 text-right">
+                                            <button onclick="showToast('Opening conversation with ${c.name}...','info')" class="p-1.5 rounded-lg hover:bg-surface-up transition-colors text-muted hover:text-white" aria-label="Message">
+                                                <i data-lucide="message-circle" class="w-4 h-4"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // =============================================
+    // SETTINGS
+    // =============================================
+    function renderSettings() {
+        document.getElementById('page-content').innerHTML = `
+            <div class="max-w-3xl mx-auto space-y-6">
+                <div>
+                    <h2 class="text-2xl font-display font-bold">Settings</h2>
+                    <p class="text-muted text-sm mt-1">Manage your account and automation preferences</p>
+                </div>
+
+                <!-- Connected Account -->
+                <div class="bg-surface border border-bdr rounded-2xl p-6">
+                    <h3 class="font-display font-semibold mb-4">Connected Instagram Account</h3>
+                    <div class="flex items-center gap-4 p-4 bg-base/60 rounded-xl border border-bdr/50">
+                        <img src="https://picsum.photos/seed/igaccount/56/56.jpg" alt="Instagram" class="w-14 h-14 rounded-xl object-cover ring-2 ring-accent/30">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2">
+                                <p class="font-semibold">@alex.creates</p>
+                                <span class="tag-chip badge-comment text-[10px]">Business</span>
+                                <div class="pulse-dot"></div>
+                            </div>
+                            <p class="text-sm text-muted mt-0.5">Alex Rivera — Content Creator</p>
+                            <p class="text-xs text-muted mt-1">Connected on Jan 5, 2025</p>
+                        </div>
+                        <button onclick="showToast('Instagram account disconnected','info')" class="px-4 py-2 text-sm font-medium border border-bdr rounded-xl text-muted hover:text-[#EF4444] hover:border-[#EF4444]/30 transition-colors">
+                            Disconnect
+                        </button>
+                    </div>
+                    <div class="mt-4 space-y-2">
+                        <div class="flex items-center gap-2 text-sm">
+                            <i data-lucide="check-circle" class="w-4 h-4 text-[#4ADE80]"></i>
+                            <span class="text-muted">Messages permission — granted</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-sm">
+                            <i data-lucide="check-circle" class="w-4 h-4 text-[#4ADE80]"></i>
+                            <span class="text-muted">Comments permission — granted</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-sm">
+                            <i data-lucide="check-circle" class="w-4 h-4 text-[#4ADE80]"></i>
+                            <span class="text-muted">Basic profile — granted</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Automation Preferences -->
+                <div class="bg-surface border border-bdr rounded-2xl p-6 space-y-5">
+                    <h3 class="font-display font-semibold">Automation Preferences</h3>
+                    ${settingToggle('Auto-add new contacts', 'Automatically add users who trigger automations to your contact list', true)}
+                    ${settingToggle('Smart delay between messages', 'Add random 2-5 second delays to avoid rate limits', true)}
+                    ${settingToggle('Duplicate message prevention', 'Don\'t send the same response twice within 24 hours', true)}
+                    ${settingToggle('Click tracking', 'Track when users click links in your messages', true)}
+                </div>
+
+                <!-- Rate Limiting -->
+                <div class="bg-surface border border-bdr rounded-2xl p-6 space-y-5">
+                    <h3 class="font-display font-semibold">Rate Limiting</h3>
+                    <div>
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-muted">Max messages per hour</span>
+                            <span class="font-medium" id="rate-value">60</span>
+                        </div>
+                        <input type="range" min="10" max="100" value="60" class="w-full accent-accent" oninput="document.getElementById('rate-value').textContent=this.value">
+                        <p class="text-xs text-muted mt-1">Instagram limits ~60-100 DMs/hour for business accounts. Lower values are safer.</p>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-muted">Cooldown between messages (seconds)</span>
+                            <span class="font-medium" id="cooldown-value">3</span>
+                        </div>
+                        <input type="range" min="1" max="10" value="3" class="w-full accent-accent" oninput="document.getElementById('cooldown-value').textContent=this.value">
+                    </div>
+                </div>
+
+                <!-- Notification Settings -->
+                <div class="bg-surface border border-bdr rounded-2xl p-6 space-y-5">
+                    <h3 class="font-display font-semibold">Notifications</h3>
+                    ${settingToggle('Email alerts for rate limits', 'Get notified when approaching hourly limits', true)}
+                    ${settingToggle('Weekly performance digest', 'Receive a weekly summary of your automation performance', false)}
+                    ${settingToggle('New contact alerts', 'Get notified when a new contact is added', false)}
+                </div>
+
+                <!-- Danger zone -->
+                <div class="bg-surface border border-[rgba(239,68,68,0.2)] rounded-2xl p-6">
+                    <h3 class="font-display font-semibold text-[#EF4444]">Danger Zone</h3>
+                    <p class="text-sm text-muted mt-1 mb-4">These actions are irreversible. Proceed with caution.</p>
+                    <div class="flex gap-3">
+                        <button onclick="showToast('All automations have been paused','warning')" class="px-4 py-2 text-sm font-medium border border-[rgba(239,68,68,0.3)] rounded-xl text-[#EF4444] hover:bg-[rgba(239,68,68,0.05)] transition-colors">
+                            Pause All Automations
+                        </button>
+                        <button onclick="showToast('All contact data has been cleared','warning')" class="px-4 py-2 text-sm font-medium border border-[rgba(239,68,68,0.3)] rounded-xl text-[#EF4444] hover:bg-[rgba(239,68,68,0.05)] transition-colors">
+                            Clear All Contacts
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function settingToggle(label, desc, defaultOn) {
+        const id = 'toggle-' + label.replace(/\s+/g, '-').toLowerCase().slice(0, 30);
+        return `
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <p class="text-sm font-medium">${label}</p>
+                    <p class="text-xs text-muted mt-0.5">${desc}</p>
+                </div>
+                <div class="toggle-track ${defaultOn ? 'active' : ''}" onclick="this.classList.toggle('active');showToast('Setting updated','success')" aria-label="${label}">
+                    <div class="toggle-thumb"></div>
+                </div>
+            </div>
+        `;
+    }
+
+    // =============================================
+    // KEYBOARD SHORTCUTS
+    // =============================================
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            const modal = document.getElementById('modal-overlay');
+            if (!modal.classList.contains('hidden')) closeModal();
+            const notif = document.getElementById('notif-dropdown');
+            if (!notif.classList.contains('hidden')) notif.classList.add('hidden');
+        }
+    });
+
+    // =============================================
+    // INIT
+    // =============================================
+    function init() {
+        navigate('dashboard');
+        lucide.createIcons();
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
